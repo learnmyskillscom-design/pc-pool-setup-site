@@ -25,35 +25,69 @@
     <button type="submit">Download</button>
   </form>
   <div id="msg"></div>
-  <ol>
+  <div id="friendBox" style="display:none; margin-top:16px; padding-top:16px; border-top:1px solid #e0e0e0;">
+    <h2 style="font-size:20px; margin:0 0 8px;">MasterNo2 (20% Friend Access)</h2>
+    <p style="font-size:16px; margin:0 0 12px;">Requires Python 3. Double-click <b>masterno2.pyw</b> and type your friend password.</p>
+    <button id="dlFriend" type="button">Download masterno2.pyw</button>
+  </div>
+  <ol id="setupSteps">
     <li>A file called <b>setup.bat</b> will download. If the browser asks, choose <b>Keep</b>.</li>
     <li>Open it from your Downloads. If Windows shows a blue box, press <b>More info</b>, then <b>Run anyway</b>.</li>
     <li>Press <b>Yes</b> when asked. Wait until it says DONE. Press any key if asked.</li>
   </ol>
 </main>
 <script>
+let friendCode = '';
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+}
 document.getElementById('f').addEventListener('submit', async (e) => {
   e.preventDefault();
   const msg = document.getElementById('msg');
+  const pw = document.getElementById('pw').value;
   msg.className = ''; msg.textContent = 'Checking...';
   try {
     const r = await fetch('/api/setup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password: document.getElementById('pw').value })
+      body: JSON.stringify({ password: pw })
     });
     if (!r.ok) {
       const j = await r.json().catch(() => ({}));
       msg.className = 'bad'; msg.textContent = j.error || 'Something went wrong.'; return;
     }
-    const url = URL.createObjectURL(await r.blob());
-    const a = document.createElement('a'); a.href = url; a.download = 'setup.bat';
-    document.body.appendChild(a); a.click(); a.remove();
+    const ct = r.headers.get('content-type') || '';
+    if (ct.includes('application/json')) {
+      const j = await r.json();
+      if (j.mode === 'friend') {
+        friendCode = pw;
+        document.getElementById('setupSteps').style.display = 'none';
+        document.getElementById('friendBox').style.display = 'block';
+        msg.className = 'good'; msg.textContent = 'Friend portal unlocked.';
+        document.getElementById('pw').value = '';
+        return;
+      }
+    }
+    saveBlob(await r.blob(), 'setup.bat');
     msg.className = 'good'; msg.textContent = 'Downloaded. Now open setup.bat from your Downloads.';
     document.getElementById('pw').value = '';
   } catch (err) {
     msg.className = 'bad'; msg.textContent = 'No internet connection?';
   }
+});
+document.getElementById('dlFriend').addEventListener('click', async () => {
+  const msg = document.getElementById('msg');
+  msg.className = ''; msg.textContent = 'Downloading masterno2.pyw...';
+  const r = await fetch('/api/setup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: friendCode, action: 'masterno2' })
+  });
+  if (!r.ok) { msg.className = 'bad'; msg.textContent = 'Download failed.'; return; }
+  saveBlob(await r.blob(), 'masterno2.pyw');
+  msg.className = 'good'; msg.textContent = 'Downloaded masterno2.pyw. Double-click it to start.';
 });
 </script>
 </body>
